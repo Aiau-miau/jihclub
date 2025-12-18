@@ -1,5 +1,7 @@
 # JIHC Clubs Activity Web App
 
+http://146.103.117.133:5176/
+
 Веб-приложение для управления клубными мероприятиями в JIHC (Jambyl Innovation High College).
 
 ## Технологии
