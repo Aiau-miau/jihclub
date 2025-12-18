@@ -1,6 +1,247 @@
 <template>
   <div class="min-h-screen bg-gradient-to-br from-gray-50 via-blue-50/30 to-purple-50/20 py-4 sm:py-8">
-    <div class="max-w-[1600px] mx-auto px-2 sm:px-4 lg:px-8">
+    <!-- MOBILE VIEW - Week Calendar (hidden on desktop) -->
+    <div class="md:hidden">
+      <div class="min-h-screen bg-white">
+        <div class="max-w-full mx-auto">
+          <!-- Header with Navigation -->
+          <div class="sticky top-0 z-30 bg-white border-b border-gray-200">
+            <div class="flex items-center justify-between px-4 py-3">
+              <div class="flex items-center gap-2">
+                <button @click="previousWeek" class="p-2 text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+                  </svg>
+                </button>
+                <button @click="nextWeek" class="p-2 text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
+              </div>
+              <h2 class="text-lg font-semibold text-gray-900">{{ currentMonthName }} {{ currentYear }}</h2>
+              <div class="flex items-center gap-2">
+                <button @click="goToToday" class="p-2 text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                  </svg>
+                </button>
+                <button @click="openEventModal" class="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Week Date Picker -->
+            <div class="px-4 pb-3">
+              <div class="flex items-center justify-between gap-1 overflow-x-auto scrollbar-hide">
+                <div
+                  v-for="day in weekDays"
+                  :key="day.date"
+                  @click="selectedDate = day.date"
+                  :class="[
+                    'flex flex-col items-center justify-center min-w-[48px] py-2 px-1 rounded-lg cursor-pointer transition-all',
+                    selectedDate === day.date
+                      ? 'bg-blue-600 text-white'
+                      : day.isToday
+                      ? 'bg-blue-50 text-blue-600'
+                      : 'text-gray-700 hover:bg-gray-50'
+                  ]"
+                >
+                  <span class="text-xs font-medium mb-1">{{ day.dayName }}</span>
+                  <span :class="[
+                    'text-lg font-semibold',
+                    selectedDate === day.date ? 'text-white' : day.isToday ? 'text-blue-600' : 'text-gray-900'
+                  ]">
+                    {{ day.day }}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Loading State -->
+          <div v-if="loading" class="flex items-center justify-center py-20">
+            <div class="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+          </div>
+
+          <!-- Calendar Content -->
+          <div v-else class="relative">
+            <!-- Timeline and Day Columns -->
+            <div class="flex overflow-x-auto scrollbar-hide">
+              <!-- Timeline Column -->
+              <div class="flex-shrink-0 w-16 border-r border-gray-200 bg-gray-50">
+                <div class="h-12 border-b border-gray-200"></div>
+                <div class="relative">
+                  <div
+                    v-for="hour in hours"
+                    :key="hour"
+                    class="h-16 border-b border-gray-100 flex items-start justify-end pr-2 pt-1"
+                  >
+                    <span class="text-xs text-gray-500 font-medium">{{ formatHour(hour) }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Day Columns -->
+              <div class="flex flex-1 min-w-0">
+                <div
+                  v-for="day in weekDays"
+                  :key="day.date"
+                  class="flex-1 min-w-0 border-r border-gray-200 last:border-r-0"
+                >
+                  <!-- Day Header -->
+                  <div class="h-12 border-b border-gray-200 bg-gray-50 flex items-center justify-center">
+                    <div class="text-center">
+                      <div class="text-xs font-medium text-gray-600">{{ day.dayName }}</div>
+                      <div class="text-xs text-gray-500">{{ day.monthDay }}</div>
+                    </div>
+                  </div>
+
+                  <!-- All Day Events Section -->
+                  <div v-if="getAllDayEvents(day.date).length > 0" class="border-b border-gray-200 bg-blue-50/30 px-2 py-1 min-h-[60px]">
+                    <div class="text-xs font-medium text-gray-600 mb-1">All day</div>
+                    <div class="space-y-1">
+                      <div
+                        v-for="event in getAllDayEvents(day.date)"
+                        :key="event.id"
+                        @click="selectEvent(event)"
+                        :class="[
+                          'px-2 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-all hover:shadow-md',
+                          getEventColorClass(event.id)
+                        ]"
+                      >
+                        <div class="flex items-center gap-1.5">
+                          <div class="w-1.5 h-1.5 rounded-full bg-current opacity-70"></div>
+                          <span class="truncate">{{ event.title }}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div v-else class="border-b border-gray-200 min-h-[60px]"></div>
+
+                  <!-- Hourly Slots -->
+                  <div class="relative">
+                    <div
+                      v-for="hour in hours"
+                      :key="hour"
+                      class="h-16 border-b border-gray-100 relative"
+                    >
+                      <!-- Events in this hour -->
+                      <div
+                        v-for="event in getEventsForHour(day.date, hour)"
+                        :key="event.id"
+                        @click.stop="selectEvent(event)"
+                        :class="[
+                          'absolute left-0 right-0 mx-1 px-2 py-1 rounded text-xs font-medium cursor-pointer transition-all hover:shadow-md z-10',
+                          getEventColorClass(event.id)
+                        ]"
+                        :style="getEventPosition(event)"
+                      >
+                        <div class="truncate font-semibold">{{ event.title }}</div>
+                        <div class="text-xs opacity-80">{{ formatTime(event.start_time) }}</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile Event Details Modal -->
+      <div v-if="selectedEvent" class="md:hidden fixed inset-0 z-50 flex items-end justify-center p-0 bg-black/20 backdrop-blur-sm" @click.self="selectedEvent = null">
+        <div class="bg-white w-full rounded-t-2xl shadow-2xl max-h-[85vh] overflow-y-auto" @click.stop>
+          <button 
+            @click="selectedEvent = null"
+            class="fixed top-4 right-4 z-50 w-10 h-10 rounded-full bg-white border border-gray-200 flex items-center justify-center text-gray-700 shadow-lg"
+          >
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+
+          <div class="p-6">
+            <!-- Confirmation Banner -->
+            <div v-if="isRegistered" class="mb-4 p-3 bg-green-50 border border-green-200 rounded-lg flex items-center gap-2 text-green-700">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+              </svg>
+              <span class="font-semibold">Registered!</span>
+            </div>
+
+            <!-- Event Title -->
+            <h2 class="text-2xl font-bold text-gray-900 mb-4">{{ selectedEvent.title }}</h2>
+
+            <!-- Date and Time -->
+            <div class="flex items-center gap-4 mb-4 pb-4 border-b border-gray-200">
+              <div class="flex items-center gap-2 text-gray-700">
+                <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                <span>{{ formatEventDate(selectedEvent.date) }}</span>
+              </div>
+              <div class="flex items-center gap-2 text-gray-700">
+                <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span>{{ formatTime(selectedEvent.start_time) }}</span>
+              </div>
+            </div>
+
+            <!-- Description -->
+            <p v-if="selectedEvent.description" class="text-gray-700 mb-4 whitespace-pre-line">{{ selectedEvent.description }}</p>
+
+            <!-- Location and Participants -->
+            <div class="space-y-3 mb-6">
+              <div class="flex items-center gap-3 text-gray-700">
+                <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                <span>{{ selectedEvent.location }}</span>
+              </div>
+              <div class="flex items-center gap-3 text-gray-700">
+                <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                </svg>
+                <span>{{ eventStats.current_registrations || 0 }} / {{ selectedEvent.max_participants }} people</span>
+              </div>
+            </div>
+
+            <!-- Action Button -->
+            <button
+              v-if="!isRegistered && !eventStats.is_full"
+              @click="handleRegister"
+              :disabled="registering"
+              class="w-full py-3 px-4 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {{ registering ? 'Please wait...' : 'Register' }}
+            </button>
+            <button
+              v-else-if="isRegistered"
+              disabled
+              class="w-full py-3 px-4 bg-gray-200 text-gray-600 font-semibold rounded-lg cursor-not-allowed"
+            >
+              Registered
+            </button>
+            <button
+              v-else
+              disabled
+              class="w-full py-3 px-4 bg-gray-200 text-gray-600 font-semibold rounded-lg cursor-not-allowed"
+            >
+              Full
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DESKTOP VIEW - Monthly Calendar (hidden on mobile) -->
+    <div class="hidden md:block max-w-[1600px] mx-auto px-2 sm:px-4 lg:px-8">
       <!-- Calendar Header -->
       <div class="glass-card mb-4 sm:mb-6 p-3 sm:p-4">
         <div class="flex items-center justify-center gap-2 sm:gap-4">
@@ -358,9 +599,151 @@ export default {
     const year = ref(now.getFullYear())
     const month = ref(now.getMonth() + 1)
     
+    // Week view state for mobile
+    const currentWeekStart = ref(getWeekStart(now))
+    const selectedDate = ref(formatDateLocal(now))
+    const hours = Array.from({ length: 24 }, (_, i) => i)
+    
     const weekDayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+    const weekDayNamesFull = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+    const monthNames = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ]
     
     const currentUser = computed(() => authStore.user)
+    
+    function getWeekStart(date) {
+      const d = new Date(date)
+      const day = d.getDay()
+      const diff = d.getDate() - day + (day === 0 ? -6 : 1) // Adjust to Monday
+      return new Date(d.setDate(diff))
+    }
+    
+    function formatDateLocal(date) {
+      const d = date instanceof Date ? date : new Date(date)
+      const y = d.getFullYear()
+      const m = String(d.getMonth() + 1).padStart(2, '0')
+      const day = String(d.getDate()).padStart(2, '0')
+      return `${y}-${m}-${day}`
+    }
+    
+    const weekDays = computed(() => {
+      const days = []
+      const start = new Date(currentWeekStart.value)
+      
+      for (let i = 0; i < 7; i++) {
+        const date = new Date(start)
+        date.setDate(start.getDate() + i)
+        const dateStr = formatDateLocal(date)
+        const today = formatDateLocal(new Date())
+        
+        days.push({
+          date: dateStr,
+          day: date.getDate(),
+          dayName: weekDayNames[i],
+          dayNameFull: weekDayNamesFull[i],
+          monthDay: `${monthNames[date.getMonth()]} ${date.getDate()}`,
+          isToday: dateStr === today,
+          events: getEventsForDate(dateStr)
+        })
+      }
+      
+      return days
+    })
+    
+    const currentYear = computed(() => {
+      const date = new Date(currentWeekStart.value)
+      return date.getFullYear()
+    })
+    
+    const currentMonthName = computed(() => {
+      const date = new Date(currentWeekStart.value)
+      return monthNames[date.getMonth()]
+    })
+    
+    function getEventsForDate(dateStr) {
+      if (!calendarData.value) return []
+      const dayData = calendarData.value.days.find(d => d.date === dateStr)
+      return dayData ? dayData.events : []
+    }
+    
+    function getAllDayEvents(dateStr) {
+      return getEventsForDate(dateStr).filter(event => {
+        return !event.start_time || event.start_time.startsWith('00:00')
+      })
+    }
+    
+    function getEventsForHour(dateStr, hour) {
+      return getEventsForDate(dateStr).filter(event => {
+        if (!event.start_time) return false
+        const eventHour = parseInt(event.start_time.split(':')[0])
+        return eventHour === hour
+      })
+    }
+    
+    function getEventPosition(event) {
+      if (!event.start_time) return {}
+      const [hours, minutes] = event.start_time.split(':').map(Number)
+      const top = (minutes / 60) * 64 // 64px per hour
+      return {
+        top: `${top}px`,
+        height: 'auto'
+      }
+    }
+    
+    function formatHour(hour) {
+      if (hour === 0) return '12 AM'
+      if (hour < 12) return `${hour} AM`
+      if (hour === 12) return '12 PM'
+      return `${hour - 12} PM`
+    }
+    
+    const previousWeek = () => {
+      const newDate = new Date(currentWeekStart.value)
+      newDate.setDate(newDate.getDate() - 7)
+      currentWeekStart.value = getWeekStart(newDate)
+      fetchCalendarForWeek()
+    }
+    
+    const nextWeek = () => {
+      const newDate = new Date(currentWeekStart.value)
+      newDate.setDate(newDate.getDate() + 7)
+      currentWeekStart.value = getWeekStart(newDate)
+      fetchCalendarForWeek()
+    }
+    
+    const goToToday = () => {
+      const today = new Date()
+      currentWeekStart.value = getWeekStart(today)
+      selectedDate.value = formatDateLocal(today)
+      fetchCalendarForWeek()
+    }
+    
+    const fetchCalendarForWeek = async () => {
+      try {
+        loading.value = true
+        const startDate = new Date(currentWeekStart.value)
+        const endDate = new Date(startDate)
+        endDate.setDate(startDate.getDate() + 6)
+        
+        // Fetch for the month containing the week
+        const response = await api.get(`/calendar?year=${startDate.getFullYear()}&month=${startDate.getMonth() + 1}`)
+        calendarData.value = response.data
+        
+        // Also fetch next month if week spans two months
+        if (endDate.getMonth() !== startDate.getMonth()) {
+          const nextMonthResponse = await api.get(`/calendar?year=${endDate.getFullYear()}&month=${endDate.getMonth() + 1}`)
+          if (nextMonthResponse.data && nextMonthResponse.data.days) {
+            calendarData.value.days = [...(calendarData.value.days || []), ...nextMonthResponse.data.days]
+          }
+        }
+      } catch (error) {
+        console.error('Failed to fetch calendar:', error)
+      } finally {
+        loading.value = false
+      }
+    }
     
     const monthName = computed(() => {
       if (calendarData.value) {
@@ -658,6 +1041,19 @@ export default {
       }
     }
     
+    watch(selectedDate, () => {
+      // Update week if selected date is outside current week
+      const selected = new Date(selectedDate.value)
+      const weekStart = new Date(currentWeekStart.value)
+      const weekEnd = new Date(weekStart)
+      weekEnd.setDate(weekStart.getDate() + 6)
+      
+      if (selected < weekStart || selected > weekEnd) {
+        currentWeekStart.value = getWeekStart(selected)
+        fetchCalendarForWeek()
+      }
+    })
+    
     onMounted(async () => {
       await authStore.fetchUser()
       await fetchCalendar()
@@ -693,13 +1089,36 @@ export default {
       closeEventModal,
       handleEventSubmit,
       handleImageUpload,
-      removeImage
+      removeImage,
+      // Week view for mobile
+      currentWeekStart,
+      selectedDate,
+      weekDays,
+      currentYear,
+      currentMonthName,
+      hours,
+      previousWeek,
+      nextWeek,
+      goToToday,
+      formatHour,
+      getAllDayEvents,
+      getEventsForHour,
+      getEventPosition
     }
   }
 }
 </script>
 
 <style scoped>
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
 .calendar-layout {
   display: grid;
   grid-template-columns: 1fr 400px;
